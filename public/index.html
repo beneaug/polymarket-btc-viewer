@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polymarket BTC 5-Min Up/Down</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --border: rgba(255,255,255,0.08);
+    --text: #e5e5e5;
+    --text-dim: rgba(255,255,255,0.45);
+    --up: #22c55e;
+    --up-dim: rgba(34,197,94,0.15);
+    --down: #ef4444;
+    --down-dim: rgba(239,68,68,0.15);
+    --accent: #3b82f6;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  header h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  header h1 span { color: var(--text-dim); font-weight: 400; }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .live-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--up);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .countdown { font-variant-numeric: tabular-nums; font-family: 'SF Mono', 'Fira Code', monospace; }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .toggle {
+    position: relative;
+    width: 36px; height: 20px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .toggle.active { background: var(--accent); }
+
+  .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 0.2s;
+  }
+
+  .toggle.active::after { transform: translateX(16px); }
+
+  /* Stats Bar */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+
+  .stat-value {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .stat-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .up-text { color: var(--up); }
+  .down-text { color: var(--down); }
+
+  /* Live Market Card */
+  .live-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .live-prices {
+    display: flex;
+    gap: 24px;
+  }
+
+  .price-block {
+    text-align: center;
+  }
+
+  .price-block .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+
+  .price-block .value {
+    font-size: 28px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .price-bar {
+    flex: 1;
+    min-width: 200px;
+    max-width: 400px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--down);
+    overflow: hidden;
+  }
+
+  .price-bar-fill {
+    height: 100%;
+    background: var(--up);
+    border-radius: 4px;
+    transition: width 0.5s ease;
+  }
+
+  /* Chart Section */
+  .section { margin-bottom: 24px; }
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    color: var(--text-dim);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+
+  .chart-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    height: 300px;
+    position: relative;
+  }
+
+  /* Heatmap */
+  .heatmap-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+  }
+
+  .heatmap {
+    display: grid;
+    grid-template-columns: 60px repeat(12, 1fr);
+    gap: 3px;
+    min-width: 500px;
+  }
+
+  .heatmap-label {
+    font-size: 11px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    padding-right: 8px;
+  }
+
+  .heatmap-cell {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    min-width: 20px;
+    cursor: default;
+    transition: transform 0.1s;
+    position: relative;
+  }
+
+  .heatmap-cell:hover { transform: scale(1.2); z-index: 1; }
+  .heatmap-cell.up { background: var(--up); }
+  .heatmap-cell.down { background: var(--down); }
+  .heatmap-cell.empty { background: rgba(255,255,255,0.04); }
+
+  .heatmap-cell[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #222;
+    color: white;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* Table */
+  .table-toggle {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .table-toggle:hover { border-color: rgba(255,255,255,0.2); color: var(--text); }
+
+  .table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    display: none;
+  }
+
+  .table-wrapper.visible { display: block; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    border-bottom: 1px solid var(--border);
+    font-weight: 500;
+  }
+
+  td {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .result-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .result-badge.up { background: var(--up-dim); color: var(--up); }
+  .result-badge.down { background: var(--down-dim); color: var(--down); }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Error Banner */
+  .error-banner {
+    background: var(--down-dim);
+    border: 1px solid var(--down);
+    border-radius: 6px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    display: none;
+  }
+
+  .error-banner.visible { display: block; }
+
+  /* Loading */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: var(--text-dim);
+  }
+
+  .spinner {
+    width: 24px; height: 24px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 12px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .container { padding: 16px 12px; }
+    header h1 { font-size: 18px; }
+    .stat-value { font-size: 20px; }
+    .price-block .value { font-size: 22px; }
+    .chart-container { height: 220px; }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div>
+      <h1>BTC 5-Min Up/Down <span>Polymarket</span></h1>
+    </div>
+    <div class="header-right">
+      <div class="toggle-row">
+        <div class="toggle active" id="autoRefreshToggle" onclick="toggleAutoRefresh()"></div>
+        <span>Auto-refresh</span>
+      </div>
+      <span id="lastUpdated">Loading...</span>
+    </div>
+  </header>
+
+  <div class="error-banner" id="errorBanner"></div>
+
+  <!-- Live Market -->
+  <div class="live-card" id="liveCard">
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        <span>LIVE</span>
+      </div>
+      <span class="countdown" id="countdown">--:--</span>
+    </div>
+    <div class="live-prices">
+      <div class="price-block">
+        <div class="label">Up</div>
+        <div class="value up-text" id="liveUp">--</div>
+      </div>
+      <div class="price-block">
+        <div class="label">Down</div>
+        <div class="value down-text" id="liveDown">--</div>
+      </div>
+    </div>
+    <div class="price-bar">
+      <div class="price-bar-fill" id="priceBarFill" style="width:50%"></div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card"><div class="stat-label">Up</div><div class="stat-value up-text" id="statUp">--</div><div class="stat-sub" id="statUpPct"></div></div>
+    <div class="stat-card"><div class="stat-label">Down</div><div class="stat-value down-text" id="statDown">--</div><div class="stat-sub" id="statDownPct"></div></div>
+    <div class="stat-card"><div class="stat-label">Current Streak</div><div class="stat-value" id="statStreak">--</div><div class="stat-sub" id="statStreakType"></div></div>
+    <div class="stat-card"><div class="stat-label">Longest Streak</div><div class="stat-value" id="statLongest">--</div><div class="stat-sub" id="statLongestType"></div></div>
+    <div class="stat-card"><div class="stat-label">Avg Volume</div><div class="stat-value" id="statAvgVol">--</div><div class="stat-sub">per market</div></div>
+  </div>
+
+  <!-- Chart -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Results Timeline</div>
+    </div>
+    <div class="chart-container">
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Heatmap -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Heatmap</div>
+      <span style="font-size:11px;color:var(--text-dim)">Rows = hours, Cols = 5-min slots (oldest → newest)</span>
+    </div>
+    <div class="heatmap-wrapper">
+      <div class="heatmap" id="heatmap"></div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Results Table</div>
+      <button class="table-toggle" onclick="toggleTable()">Show Table</button>
+    </div>
+    <div class="table-wrapper" id="tableWrapper">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Result</th><th>Volume</th><th>Link</th></tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  // State
+  let historyData = [];
+  let liveData = null;
+  let autoRefresh = localStorage.getItem('autoRefresh') !== 'false';
+  let historyTimer = null;
+  let liveTimer = null;
+  let countdownTimer = null;
+  let chart = null;
+
+  // Init
+  document.getElementById('autoRefreshToggle').classList.toggle('active', autoRefresh);
+
+  function toggleAutoRefresh() {
+    autoRefresh = !autoRefresh;
+    localStorage.setItem('autoRefresh', autoRefresh);
+    document.getElementById('autoRefreshToggle').classList.toggle('active', autoRefresh);
+    if (autoRefresh) startTimers();
+    else stopTimers();
+  }
+
+  function toggleTable() {
+    const w = document.getElementById('tableWrapper');
+    const btn = w.previousElementSibling?.querySelector('.table-toggle') ||
+                document.querySelector('.table-toggle');
+    w.classList.toggle('visible');
+    btn.textContent = w.classList.contains('visible') ? 'Hide Table' : 'Show Table';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorBanner');
+    el.textContent = msg;
+    el.classList.add('visible');
+    setTimeout(() => el.classList.remove('visible'), 10000);
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return '--';
+    const d = new Date(ts * 1000);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
+  function fmtDate(ts) {
+    if (!ts) return '--';
+    const d = new Date(ts * 1000);
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + fmtTime(ts);
+  }
+
+  function fmtVol(v) {
+    if (v >= 1000) return '$' + (v / 1000).toFixed(1) + 'k';
+    return '$' + Math.round(v);
+  }
+
+  // Fetch
+  async function fetchHistory() {
+    try {
+      const res = await fetch('/api/history');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      historyData = await res.json();
+      if (Array.isArray(historyData)) {
+        renderStats();
+        renderChart();
+        renderHeatmap();
+        renderTable();
+        document.getElementById('lastUpdated').textContent =
+          'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      }
+    } catch (err) {
+      showError('Failed to fetch history: ' + err.message);
+    }
+  }
+
+  async function fetchLive() {
+    try {
+      const res = await fetch('/api/live');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      liveData = await res.json();
+      renderLive();
+    } catch (err) {
+      showError('Failed to fetch live market: ' + err.message);
+    }
+  }
+
+  // Render Stats
+  function renderStats() {
+    const ups = historyData.filter(d => d.result === 'up').length;
+    const downs = historyData.filter(d => d.result === 'down').length;
+    const total = ups + downs;
+
+    document.getElementById('statUp').textContent = ups;
+    document.getElementById('statUpPct').textContent = total ? (ups / total * 100).toFixed(1) + '%' : '';
+    document.getElementById('statDown').textContent = downs;
+    document.getElementById('statDownPct').textContent = total ? (downs / total * 100).toFixed(1) + '%' : '';
+
+    // Current streak
+    let streak = 0, streakType = '';
+    for (let i = historyData.length - 1; i >= 0; i--) {
+      const r = historyData[i].result;
+      if (r !== 'up' && r !== 'down') continue;
+      if (!streakType) streakType = r;
+      if (r === streakType) streak++;
+      else break;
+    }
+    const streakEl = document.getElementById('statStreak');
+    streakEl.textContent = streak;
+    streakEl.className = 'stat-value ' + (streakType === 'up' ? 'up-text' : 'down-text');
+    document.getElementById('statStreakType').textContent = streakType ? streakType.toUpperCase() : '';
+
+    // Longest streak
+    let longest = 0, longestType = '', cur = 0, curType = '';
+    for (const d of historyData) {
+      if (d.result !== 'up' && d.result !== 'down') continue;
+      if (d.result === curType) { cur++; }
+      else { cur = 1; curType = d.result; }
+      if (cur > longest) { longest = cur; longestType = curType; }
+    }
+    const longestEl = document.getElementById('statLongest');
+    longestEl.textContent = longest;
+    longestEl.className = 'stat-value ' + (longestType === 'up' ? 'up-text' : 'down-text');
+    document.getElementById('statLongestType').textContent = longestType ? longestType.toUpperCase() : '';
+
+    // Avg volume
+    const vols = historyData.filter(d => d.volumeNum > 0).map(d => d.volumeNum);
+    const avg = vols.length ? vols.reduce((a, b) => a + b, 0) / vols.length : 0;
+    document.getElementById('statAvgVol').textContent = fmtVol(avg);
+  }
+
+  // Render Live
+  function renderLive() {
+    if (!liveData || liveData.error) return;
+    document.getElementById('liveUp').textContent = (liveData.upPrice * 100).toFixed(1) + '\u00A2';
+    document.getElementById('liveDown').textContent = (liveData.downPrice * 100).toFixed(1) + '\u00A2';
+    document.getElementById('priceBarFill').style.width = (liveData.upPrice * 100) + '%';
+    updateCountdown();
+  }
+
+  function updateCountdown() {
+    if (!liveData) return;
+    const now = Math.floor(Date.now() / 1000);
+    const remaining = liveData.nextSlot - now;
+    if (remaining <= 0) {
+      document.getElementById('countdown').textContent = 'Resolving...';
+      // Trigger a refresh shortly
+      setTimeout(() => { fetchHistory(); fetchLive(); }, 3000);
+      return;
+    }
+    const min = Math.floor(remaining / 60);
+    const sec = remaining % 60;
+    document.getElementById('countdown').textContent =
+      min.toString().padStart(2, '0') + ':' + sec.toString().padStart(2, '0');
+  }
+
+  // Render Chart
+  function renderChart() {
+    const labels = [];
+    const data = [];
+    const colors = [];
+
+    for (const d of historyData) {
+      labels.push(fmtTime(d.timestamp));
+      const vol = d.volumeNum || 1;
+      if (d.result === 'up') {
+        data.push(vol);
+        colors.push('rgba(34,197,94,0.8)');
+      } else if (d.result === 'down') {
+        data.push(-vol);
+        colors.push('rgba(239,68,68,0.8)');
+      } else {
+        data.push(0);
+        colors.push('rgba(255,255,255,0.1)');
+      }
+    }
+
+    if (chart) {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = data;
+      chart.data.datasets[0].backgroundColor = colors;
+      chart.update('none');
+      return;
+    }
+
+    const ctx = document.getElementById('chart').getContext('2d');
+    chart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          data,
+          backgroundColor: colors,
+          borderRadius: 2,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: (items) => items[0]?.label || '',
+              label: (item) => {
+                const d = historyData[item.dataIndex];
+                return `${d.result.toUpperCase()} | Vol: ${fmtVol(d.volumeNum)}`;
+              }
+            },
+            backgroundColor: '#1a1a1a',
+            borderColor: 'rgba(255,255,255,0.1)',
+            borderWidth: 1,
+            titleFont: { family: 'monospace', size: 12 },
+            bodyFont: { family: 'monospace', size: 12 },
+          }
+        },
+        scales: {
+          x: {
+            ticks: {
+              color: 'rgba(255,255,255,0.35)',
+              font: { family: 'monospace', size: 10 },
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 24,
+            },
+            grid: { display: false },
+            border: { color: 'rgba(255,255,255,0.06)' },
+          },
+          y: {
+            ticks: {
+              color: 'rgba(255,255,255,0.35)',
+              font: { family: 'monospace', size: 10 },
+              callback: (v) => fmtVol(Math.abs(v)),
+            },
+            grid: { color: 'rgba(255,255,255,0.04)' },
+            border: { display: false },
+          }
+        }
+      }
+    });
+  }
+
+  // Render Heatmap
+  function renderHeatmap() {
+    const el = document.getElementById('heatmap');
+    el.innerHTML = '';
+
+    if (!historyData.length) return;
+
+    // Group by hour
+    const rows = [];
+    for (let i = 0; i < historyData.length; i += 12) {
+      rows.push(historyData.slice(i, i + 12));
+    }
+
+    for (const row of rows) {
+      if (!row.length) continue;
+      // Hour label
+      const label = document.createElement('div');
+      label.className = 'heatmap-label';
+      label.textContent = fmtTime(row[0].timestamp);
+      el.appendChild(label);
+
+      for (let j = 0; j < 12; j++) {
+        const cell = document.createElement('div');
+        cell.className = 'heatmap-cell';
+        if (row[j]) {
+          cell.classList.add(row[j].result === 'up' ? 'up' : row[j].result === 'down' ? 'down' : 'empty');
+          cell.setAttribute('data-tooltip', `${fmtTime(row[j].timestamp)} ${row[j].result.toUpperCase()} ${fmtVol(row[j].volumeNum)}`);
+        } else {
+          cell.classList.add('empty');
+        }
+        el.appendChild(cell);
+      }
+    }
+  }
+
+  // Render Table
+  function renderTable() {
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+
+    // Newest first
+    const sorted = [...historyData].reverse();
+
+    for (const d of sorted) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${fmtDate(d.timestamp)}</td>
+        <td><span class="result-badge ${d.result}">${d.result === 'up' ? '\u2191 Up' : d.result === 'down' ? '\u2193 Down' : '?'}</span></td>
+        <td>${fmtVol(d.volumeNum)}</td>
+        <td><a href="${d.url}" target="_blank" rel="noopener">View</a></td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  // Timers
+  function startTimers() {
+    stopTimers();
+    historyTimer = setInterval(fetchHistory, 60000);
+    liveTimer = setInterval(fetchLive, 10000);
+    countdownTimer = setInterval(updateCountdown, 1000);
+  }
+
+  function stopTimers() {
+    clearInterval(historyTimer);
+    clearInterval(liveTimer);
+    clearInterval(countdownTimer);
+  }
+
+  // Boot
+  (async () => {
+    await Promise.all([fetchHistory(), fetchLive()]);
+    if (autoRefresh) startTimers();
+  })();
+</script>
+
+</body>
+</html>

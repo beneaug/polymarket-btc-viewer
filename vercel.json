@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/history", "destination": "/api/history" },
+    { "source": "/api/live", "destination": "/api/live" }
+  ]
+}

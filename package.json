@@ -1,0 +1,12 @@
+{
+  "name": "polymarket-btc-viewer",
+  "version": "1.0.0",
+  "description": "Polymarket BTC 5-minute up/down prediction market viewer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}
